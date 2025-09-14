@@ -1,0 +1,178 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Bouncy Balls Clone</title>
+<style>
+  body,html {
+    margin:0;
+    padding:0;
+    background:#222;
+    overflow:hidden;
+  }
+  canvas {
+    display:block;
+    width:100vw;
+    height:100vh;
+  }
+  .controls {
+    position:fixed;
+    top:10px;
+    left:10px;
+    z-index:10;
+  }
+  .controls button {
+    margin:2px;
+    padding:6px 12px;
+    border:none;
+    border-radius:6px;
+    background:#444;
+    color:white;
+    font-weight:bold;
+    cursor:pointer;
+  }
+  .controls button.active {
+    background:#ff9800;
+  }
+</style>
+</head>
+<body>
+<div class="controls">
+  <button data-sense="0.5">Low</button>
+  <button data-sense="1" class="active">Normal</button>
+  <button data-sense="2">High</button>
+  <button data-sense="4">Extreme</button>
+  <button id="changeBalls">Change Balls</button>
+</div>
+<canvas id="c"></canvas>
+<script>
+const canvas = document.getElementById("c");
+const ctx = canvas.getContext("2d");
+let W,H;
+function resize(){
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+}
+resize();
+window.addEventListener("resize",resize);
+
+// create balls
+const NUM = 60;
+const balls = [];
+for(let i=0;i<NUM;i++){
+  balls.push({
+    x:Math.random()*W,
+    y:Math.random()*H,
+    vx:(Math.random()-0.5)*2,
+    vy:(Math.random()-0.5)*2,
+    r:15+Math.random()*20,
+    color:`hsl(${Math.random()*360},80%,60%)`
+  });
+}
+
+// sensitivity control
+let sensitivity = 1;
+document.querySelectorAll(".controls button[data-sense]").forEach(btn=>{
+  btn.addEventListener("click",()=>{
+    sensitivity = parseFloat(btn.dataset.sense);
+    document.querySelectorAll(".controls button[data-sense]").forEach(b=>b.classList.remove("active"));
+    btn.classList.add("active");
+  });
+});
+
+// ball style toggle
+let useEmoji = false;
+const emojis = ["😀","😎","🤩","😂","😮","😜","😍","😡","👻","🐶","⚽","🌟"];
+document.getElementById("changeBalls").addEventListener("click",()=>{
+  useEmoji = !useEmoji;
+});
+
+// audio input
+navigator.mediaDevices.getUserMedia({audio:true}).then(stream=>{
+  const audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+  const src = audioCtx.createMediaStreamSource(stream);
+  const analyser = audioCtx.createAnalyser();
+  src.connect(analyser);
+  analyser.fftSize = 256;
+  const data = new Uint8Array(analyser.fftSize);
+
+  function loop(){
+    requestAnimationFrame(loop);
+
+    // get volume
+    analyser.getByteTimeDomainData(data);
+    let sum = 0;
+    for(let i=0;i<data.length;i++){
+      let v = (data[i]-128)/128;
+      sum += v*v;
+    }
+    let rms = Math.sqrt(sum/data.length);
+    let energy = rms * 1000 * sensitivity; // apply sensitivity
+
+    ctx.clearRect(0,0,W,H);
+
+    for(let b of balls){
+      // gravity-like effect from sound
+      b.vy += (0.2 + energy*0.02);
+
+      // move
+      b.x += b.vx;
+      b.y += b.vy;
+
+      // bounce on walls
+      if(b.x-b.r<0){b.x=b.r; b.vx*=-1;}
+      if(b.x+b.r>W){b.x=W-b.r; b.vx*=-1;}
+      if(b.y+b.r>H){b.y=H-b.r; b.vy*=-0.7;}
+      if(b.y-b.r<0){b.y=b.r; b.vy*=-1;}
+
+      // draw ball
+      if(useEmoji){
+        ctx.font = (b.r*1.5)+"px Arial";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(emojis[Math.floor(Math.random()*emojis.length)], b.x, b.y);
+      } else {
+        ctx.beginPath();
+        ctx.arc(b.x,b.y,b.r+energy*0.05,0,Math.PI*2);
+        ctx.fillStyle = b.color;
+        ctx.fill();
+      }
+    }
+  }
+  loop();
+}).catch(err=>{
+  alert("Mic access denied: "+err);
+});
+</script>
+</body>
+</html>
+<!-- Add this above the <canvas> -->
+<div style="position:fixed;top:60px;left:10px;z-index:10;color:white;font-family:sans-serif;">
+  Balls: <input type="range" id="ballSlider" min="5" max="200" value="40">
+  <span id="ballCount">40</span>
+</div>
+
+<script>
+// --- Slider to control ball count ---
+const slider = document.getElementById("ballSlider");
+const ballCount = document.getElementById("ballCount");
+
+slider.addEventListener("input", () => {
+  let newCount = parseInt(slider.value);
+  ballCount.textContent = newCount;
+
+  while (balls.length < newCount) {
+    balls.push({
+      x:Math.random()*W,
+      y:Math.random()*H,
+      vx:(Math.random()-0.5)*2,
+      vy:(Math.random()-0.5)*2,
+      r:10+Math.random()*20,
+      color:`hsl(${Math.random()*360},80%,60%)`
+    });
+  }
+  while (balls.length > newCount) {
+    balls.pop();
+  }
+});
+</script>
